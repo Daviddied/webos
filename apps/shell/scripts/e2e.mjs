@@ -44,7 +44,10 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'} — ${name}${detail ? ` (${detail})` : ''}`);
 }
 
-const { server } = await startServer({ port: PORT });
+// DEMO_URL permet de rejouer l'E2E contre une URL déployée (ex. GitHub Pages).
+const DEMO_URL = process.env.DEMO_URL;
+const { server } = DEMO_URL ? { server: { close() {} } } : await startServer({ port: PORT });
+const BASE = DEMO_URL ?? `http://127.0.0.1:${PORT}/`;
 await mkdir(SHOTS, { recursive: true });
 let browser;
 try {
@@ -61,7 +64,7 @@ try {
 
   // ---- 1. Boot --------------------------------------------------------------
   const t0 = Date.now();
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(
     () => !!window.__webos && document.getElementById('desktop')?.hidden === false,
     { timeout: 10000 },

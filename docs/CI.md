@@ -57,7 +57,11 @@ assertion bloquante), Lighthouse perf ≥ 80 (mesuré 93 en local, voir
   chemin de chromedriver dans `PATH`.
 - **E2E** : `e2e.mjs` trouve Chrome via `CHROME_PATH` (défini par
   `setup-chrome`), ou `/usr/bin/google-chrome`, `/usr/bin/chromium`,
-  `~/.local/bin/chromium` en local.
+  `~/.local/bin/chromium` en local. `DEMO_URL=https://daviddied.github.io/webos/ node scripts/e2e.mjs`
+  rejoue le même scénario contre la démo déployée (sans serveur local).
+- **Runner stable** : le job `rust` utilise `dtolnay/rust-toolchain@stable`,
+  donc la version de clippy peut être plus récente qu'en local (ex. lint
+  `chunks_exact_to_as_chunks` apparu en 1.101 : utiliser `slice::as_chunks`).
 - **Cache** : `Swatinem/rust-cache@v2` pour `~/.cargo` et `target/` ;
   `actions/setup-node@v4` avec cache npm sur `apps/shell/package-lock.json`.
 - **Déploiement** : la branche `main` déclenche `deploy` après un `build`
