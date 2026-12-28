@@ -1,0 +1,24 @@
+{
+  "name": "@webos/assistant-drawer",
+  "version": "0.1.0",
+  "description": "webos — panneau assistant agentique (drawer) : fil de conversation, blocs d'outils repliables, streaming, annulation, journal d'audit, réglages provider + clé API. TypeScript sans dépendance, testable en Node.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./mock": {
+      "types": "./dist/mock-bridge.d.ts",
+      "import": "./dist/mock-bridge.js"
+    }
+  },
+  "files": ["src", "dist", "demo.html", "README.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "MIT"
+}

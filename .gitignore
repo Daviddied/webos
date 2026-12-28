@@ -1,0 +1,13 @@
+/target
+**/*.rs.bk
+Cargo.lock.orig
+crates/webos-wasm/pkg/
+node_modules/
+apps/shell/dist/
+*.wasm
+# le glue JS + le wasm du noyau sont générés par scripts/build-wasm.sh
+apps/shell/public/kernel/
+# frames temporaires de la démo
+docs/demo/frames/
+# preserve fixtures + contracts
+!docs/contracts/**

@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>webos — démo du panneau assistant (drawer, mode mock)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f14; --panel: #111821; --panel-2: #0d141c; --border: #1f2a37;
+      --text: #d7e0ea; --muted: #8a9bb0; --accent: #4c9aff; --ok: #3fb950;
+      --warn: #d29922; --err: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: radial-gradient(circle at 30% 0%, #142233 0%, var(--bg) 55%);
+      color: var(--text); font: 14px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+      display: flex; justify-content: flex-end;
+    }
+    .desktop {
+      flex: 1; padding: 32px; display: flex; flex-direction: column; gap: 16px;
+    }
+    .desktop h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .2px; }
+    .desktop p { margin: 0; color: var(--muted); max-width: 560px; }
+    .desktop code { background: #16202b; padding: 2px 6px; border-radius: 4px; color: #b6c6d8; }
+    .test-badge {
+      display: inline-block; padding: 8px 14px; border-radius: 8px; background: var(--panel);
+      border: 1px solid var(--border); width: fit-content; font-family: ui-monospace, monospace;
+    }
+    .test-badge.pass { color: var(--ok); border-color: #1e4d2b; }
+    .test-badge.fail { color: var(--err); border-color: #5c1f1c; }
+    #drawer-root { width: min(440px, 100vw); height: 100vh; }
+
+    /* ---- drawer ---- */
+    .assistant-drawer {
+      height: 100%; display: flex; flex-direction: column; background: var(--panel);
+      border-left: 1px solid var(--border); box-shadow: -12px 0 32px rgb(0 0 0 / .35);
+    }
+    .ad-header {
+      display: flex; align-items: center; gap: 8px; padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ad-title { font-weight: 600; margin-right: auto; }
+    .ad-state {
+      font-size: 12px; color: var(--muted); background: var(--panel-2);
+      border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px;
+    }
+    .ad-stream-dot { color: var(--accent); opacity: 0; font-size: 12px; }
+    .ad-stream-dot[data-active="true"] { opacity: 1; animation: ad-pulse 1s infinite ease-in-out; }
+    @keyframes ad-pulse { 50% { opacity: .25; } }
+    .ad-tab, .ad-close, button {
+      font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; cursor: pointer;
+    }
+    .ad-tab:hover, button:hover:not([disabled]) { border-color: var(--accent); }
+    button[disabled] { opacity: .45; cursor: not-allowed; }
+    .ad-tab-active { border-color: var(--accent); color: #cfe2ff; }
+    .ad-confirm-banner {
+      display: none; padding: 10px 14px; font-size: 13px;
+      background: rgb(210 153 34 / .12); color: #f0c36b; border-bottom: 1px solid #3a2f17;
+    }
+    .ad-confirm-banner[data-active="true"] { display: block; }
+    .ad-thread, .ad-audit, .ad-settings { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .ad-empty { color: var(--muted); font-style: italic; }
+    .ad-msg { border-radius: 10px; padding: 8px 12px; border: 1px solid var(--border); }
+    .ad-user { background: #16283d; border-color: #23405f; }
+    .ad-assistant { background: var(--panel-2); }
+    .ad-role { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin-bottom: 2px; }
+    .ad-text { white-space: pre-wrap; word-break: break-word; }
+    .ad-streaming { color: var(--accent); margin-left: 6px; animation: ad-pulse 1s infinite; }
+    .ad-notice { font-size: 12px; color: var(--muted); padding: 4px 6px; }
+    .ad-notice-error { color: #ff9b95; }
+    .ad-notice-warn { color: #f0c36b; }
+    .ad-tool { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+    .ad-tool summary { cursor: pointer; display: flex; gap: 6px; align-items: baseline; }
+    .ad-tool-name { font-family: ui-monospace, monospace; color: #9ecbff; }
+    .ad-tool-status { color: var(--muted); font-size: 12px; }
+    .ad-tool-id { color: var(--muted); font-size: 12px; margin-left: auto; }
+    .ad-tool-label { font-size: 11px; text-transform: uppercase; color: var(--muted); margin-top: 8px; }
+    .ad-tool-effect { font-size: 12px; color: var(--muted); }
+    pre { margin: 4px 0 0; padding: 8px; background: #0a1017; border-radius: 6px; overflow: auto; font: 12px/1.45 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; }
+    .ad-audit-row { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--panel-2); }
+    .ad-audit-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    .ad-audit-tool { font-family: ui-monospace, monospace; color: #9ecbff; }
+    .ad-audit-decision { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); }
+    .ad-decision-confirmed .ad-audit-decision { border-color: #1e4d2b; color: var(--ok); }
+    .ad-decision-denied .ad-audit-decision, .ad-decision-timeout .ad-audit-decision { border-color: #5c1f1c; color: var(--err); }
+    .ad-decision-auto .ad-audit-decision { border-color: #23405f; color: #9ecbff; }
+    .ad-audit-ok { font-size: 12px; color: var(--muted); }
+    .ad-audit-detail { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .ad-settings { gap: 6px; }
+    .ad-settings h3 { margin: 0 0 6px; font-size: 14px; }
+    .ad-settings label { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .ad-settings input[type="text"], .ad-settings input[type="url"], .ad-settings input[type="password"], select {
+      font: inherit; color: var(--text); background: #0a1017; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px;
+    }
+    .ad-warning { font-size: 12px; color: #f0c36b; background: rgb(210 153 34 / .1); border: 1px solid #3a2f17; border-radius: 8px; padding: 8px; margin: 6px 0 0; }
+    .ad-consent { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text) !important; }
+    .ad-key-row, .ad-settings-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+    .ad-key-masked { font: 12px ui-monospace, monospace; color: var(--muted); }
+    .ad-input-bar { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--border); align-items: flex-end; }
+    .ad-input { flex: 1; resize: none; font: inherit; color: var(--text); background: #0a1017; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+    .ad-send { background: #1b3a5c; border-color: #2b5c8f; }
+
+    /* ---- modale de confirmation SIMULANT LE SHELL (F-16) ---- */
+    .shell-modal-backdrop {
+      position: fixed; inset: 0; background: rgb(0 0 0 / .55); display: none;
+      align-items: center; justify-content: center; z-index: 10;
+    }
+    .shell-modal-backdrop[data-open="true"] { display: flex; }
+    .shell-modal {
+      width: min(460px, 92vw); background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px; box-shadow: 0 18px 48px rgb(0 0 0 / .5);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .shell-modal h2 { margin: 0; font-size: 15px; }
+    .shell-modal .meta { font-size: 12px; color: var(--muted); }
+    .shell-modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+    .shell-modal .refuse { border-color: #5c1f1c; }
+    .shell-modal .allow { background: #1b3a5c; border-color: #2b5c8f; }
+  </style>
+</head>
+<body>
+  <main class="desktop">
+    <h1>webos — panneau assistant (drawer)</h1>
+    <p>
+      Démo hors-ligne en mode <code>mock</code> : aucun réseau, aucune clé API.
+      Tapez <code>crée un fichier notes.md avec un plan de projet</code> puis envoyez.
+      Le dialogue de confirmation est ici joué par une modale « shell » (en production,
+      seul le shell peut appeler <code>agent.confirm</code>).
+    </p>
+    <div id="test-status" class="test-badge">démo interactive — ajoutez <code>?autotest=1</code> pour le test automatique</div>
+  </main>
+
+  <div id="drawer-root"></div>
+
+  <div id="shell-modal" class="shell-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="shell-modal">
+      <h2 id="modal-title">Confirmation requise</h2>
+      <div class="meta" id="modal-meta"></div>
+      <pre id="modal-preview"></pre>
+      <div class="actions">
+        <button type="button" class="refuse" id="modal-refuse" autofocus>Refuser</button>
+        <button type="button" class="allow" id="modal-allow">Autoriser</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      createAssistantDrawer,
+      MockAgentBridge,
+      createLocalStorageKeyStore,
+      API_KEY_WARNING,
+    } from './dist/index.js';
+
+    const bridge = new MockAgentBridge({ latencyMs: 160 });
+    const keyStore = createLocalStorageKeyStore(window.localStorage);
+    window.__HOOKS__ = {};
+
+    const modal = document.getElementById('shell-modal');
+    let currentApprove = null;
+
+    function showConfirmModal(pending, approve) {
+      currentApprove = approve;
+      document.getElementById('modal-meta').textContent =
+        `Outil : ${pending.tool} · effet : ${pending.effect} · appel #${pending.callId}`;
+      document.getElementById('modal-preview').textContent = JSON.stringify(pending.args, null, 2);
+      modal.setAttribute('data-open', 'true');
+      document.getElementById('modal-refuse').focus();
+    }
+    function closeModal() {
+      modal.removeAttribute('data-open');
+      currentApprove = null;
+    }
+    document.getElementById('modal-refuse').addEventListener('click', () => {
+      const a = currentApprove;
+      closeModal();
+      a?.(false);
+    });
+    document.getElementById('modal-allow').addEventListener('click', () => {
+      const a = currentApprove;
+      closeModal();
+      a?.(true);
+    });
+
+    const drawer = createAssistantDrawer(
+      document.getElementById('drawer-root'),
+      { appId: 'assistant', agent: bridge },
+      { keyStore, onConfirmRequested: showConfirmModal },
+    );
+    // configuration initiale mock (aucune clé)
+    drawer.controller.configure({ provider: 'mock' });
+    window.__HOOKS__ = { drawer, bridge };
+
+    // ---- autotest (?autotest=1) : scénario complet dans un vrai navigateur ----
+    const auto = new URLSearchParams(location.search).get('autotest') === '1';
+    const badge = document.getElementById('test-status');
+    if (auto) {
+      const results = [];
+      const check = (name, cond, detail) => {
+        results.push({ name, ok: !!cond, detail });
+      };
+      const waitFor = (pred, timeoutMs = 6000) =>
+        new Promise((resolve) => {
+          const t0 = performance.now();
+          const tick = () => {
+            let v = false;
+            try { v = pred(); } catch { v = false; }
+            if (v) return resolve(true);
+            if (performance.now() - t0 > timeoutMs) return resolve(false);
+            setTimeout(tick, 40);
+          };
+          tick();
+        });
+      window.__DRAWER_TEST_RESULT__ = { status: 'running', failures: [] };
+      try {
+        const d = drawer.element;
+        const input = d.querySelector('.ad-input');
+        const send = d.querySelector('.ad-send');
+        const prompt = 'crée un fichier notes.md avec un plan de projet';
+
+        // --- 1er passage : Autoriser ---
+        input.value = prompt;
+        send.click();
+        const sawModal = await waitFor(() => modal.getAttribute('data-open') === 'true');
+        check('modale shell (agent.confirm.requested) affichée', sawModal);
+        check('bannière de confirmation visible dans le drawer', d.querySelector('.ad-confirm-banner').getAttribute('data-active') === 'true');
+        check('état == awaiting_confirm', d.getAttribute('data-state') === 'awaiting_confirm');
+        check('bloc outil replié par défaut', d.querySelectorAll('.ad-tool').length === 1 && d.querySelectorAll('.ad-tool')[0].open === false);
+        check('focus par défaut sur Refuser', document.activeElement === document.getElementById('modal-refuse'));
+        document.getElementById('modal-allow').click();
+        const finished1 = await waitFor(() => d.getAttribute('data-state') === 'idle' && d.querySelectorAll('.ad-assistant .ad-text').length >= 1 &&
+          [...d.querySelectorAll('.ad-assistant .ad-text')].map((n) => n.textContent).join(' ').includes('C\'est fait'));
+        check('réponse finale après Autoriser', finished1,
+          [...d.querySelectorAll('.ad-assistant .ad-text')].map((n) => n.textContent).join(' | '));
+        check('bloc outil ok avec résultat', d.querySelector('.ad-tool-status').textContent.includes('ok') &&
+          (d.querySelector('.ad-tool-result')?.textContent ?? '').includes('"bytes": 30') &&
+          (d.querySelector('.ad-tool-args')?.textContent ?? '').includes('/home/user/notes.md'));
+        // déplier le bloc
+        const det = d.querySelectorAll('.ad-tool')[0];
+        det.open = true;
+        det.dispatchEvent(new Event('toggle'));
+        check('bloc outil dépliable', d.querySelectorAll('.ad-tool')[0].open === true);
+        // journal
+        d.querySelector('.ad-tab-audit').click();
+        const rows = d.querySelectorAll('.ad-audit-row');
+        check('journal : 1 entrée confirmed visible', rows.length === 1 && rows[0].textContent.includes('confirmed'));
+        d.querySelector('.ad-tab-chat').click();
+
+        // --- 2e passage : Refuser ---
+        input.value = prompt;
+        send.click();
+        const sawModal2 = await waitFor(() => modal.getAttribute('data-open') === 'true');
+        check('2e demande de confirmation', sawModal2);
+        document.getElementById('modal-refuse').click();
+        const finished2 = await waitFor(() => d.getAttribute('data-state') === 'idle' &&
+          [...d.querySelectorAll('.ad-assistant .ad-text')].map((n) => n.textContent).join(' ').includes('Action refusée'));
+        check('réponse finale après Refuser', finished2);
+        d.querySelector('.ad-tab-audit').click();
+        const rows2 = d.querySelectorAll('.ad-audit-row');
+        check('journal : entrée denied ajoutée', rows2.length === 2 && rows2[1].textContent.includes('denied') && rows2[1].textContent.includes('TOOL_DENIED'));
+        d.querySelector('.ad-tab-chat').click();
+
+        // --- réglages : avertissement clé + consentement ---
+        d.querySelector('.ad-tab-settings').click();
+        check('avertissement clé exact (§8.5.2)', d.querySelector('.ad-warning').textContent === API_KEY_WARNING);
+        const provider = d.querySelector('.ad-provider');
+        provider.value = 'openai_compat';
+        provider.dispatchEvent(new Event('change'));
+        const keyInput = d.querySelector('.ad-api-key');
+        keyInput.value = 'sk-demo-cle-1234';
+        d.querySelector('.ad-save-settings').click();
+        check('clé refusée sans consentement', localStorage.getItem('webos.llm_key.openai_compat') === null &&
+          d.querySelector('.ad-settings-status').textContent.startsWith('erreur'));
+        d.querySelector('.ad-consent-checkbox').checked = true;
+        d.querySelector('.ad-save-settings').click();
+        check('clé stockée après consentement', localStorage.getItem('webos.llm_key.openai_compat') === 'sk-demo-cle-1234');
+        check('clé masquée dans l\'UI', d.querySelector('.ad-key-masked').textContent.includes('••••1234') && !d.querySelector('.ad-settings').textContent.includes('sk-demo-cle-1234'));
+        d.querySelector('.ad-forget-key').click();
+        check('clé oubliée', localStorage.getItem('webos.llm_key.openai_compat') === null);
+
+        // --- XSS : tout est du texte ---
+        d.querySelector('.ad-tab-chat').click();
+        input.value = '<img src=x onerror="window.__xss=1">';
+        send.click();
+        await waitFor(() => d.getAttribute('data-state') === 'idle', 4000);
+        check('aucune balise injectée (textContent)', d.querySelectorAll('img').length === 0 && window.__xss === undefined);
+
+        // --- Annulation ---
+        input.value = prompt;
+        send.click();
+        await waitFor(() => d.getAttribute('data-state') === 'awaiting_confirm');
+        d.querySelector('.ad-cancel').click();
+        const cancelled = await waitFor(() => d.getAttribute('data-state') === 'idle');
+        check('annulation pendant la confirmation', cancelled && drawer.controller.snapshot().lastDone?.reason === 'cancelled');
+
+        const failures = results.filter((r) => !r.ok);
+        const ok = failures.length === 0;
+        badge.className = `test-badge ${ok ? 'pass' : 'fail'}`;
+        badge.textContent = ok ? `RÉSULTAT FINAL : PASS (${results.length} contrôles)` : `RÉSULTAT FINAL : FAIL (${failures.length}/${results.length})`;
+        if (!ok) {
+          badge.textContent += ' — ' + failures.map((f) => `${f.name}${f.detail ? ` [${f.detail}]` : ''}`).join(' ; ');
+        }
+        window.__DRAWER_TEST_RESULT__ = { status: ok ? 'PASS' : 'FAIL', total: results.length, failures: failures.map((f) => f.name) };
+      } catch (e) {
+        badge.className = 'test-badge fail';
+        badge.textContent = `RÉSULTAT FINAL : FAIL (exception ${e && e.message ? e.message : e})`;
+        window.__DRAWER_TEST_RESULT__ = { status: 'FAIL', failures: ['exception'], error: String(e) };
+      }
+    }
+  </script>
+</body>
+</html>

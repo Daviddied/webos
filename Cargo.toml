@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/sys-api",
+    "crates/kernel",
+    "crates/agent-runtime",
+    "crates/webos-wasm",
+]
+
+# Budgets §6.4 / ADR-014 : binaire WASM <= 1,5 Mio (echec > 2,0).
+# opt-level="z" + lto + codegen-units=1 + panic=abort + strip (R-07).
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+overflow-checks = false
+
+[profile.dev]
+opt-level = 0

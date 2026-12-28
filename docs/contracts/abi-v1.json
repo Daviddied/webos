@@ -1,0 +1,148 @@
+{
+  "abi_version": 1,
+  "kernel_version": "0.1.0",
+  "spec": "ARCHITECTURE.md v1.1 (RFC-2) §5 — en cas de divergence, §5 gagne",
+  "generated": "2026-12-28",
+  "note": "Contrat machine-readable dérivé de crates/sys-api (sysnum.rs, error.rs, types.rs) et §5. Additif : ABI_VERSION reste 1.",
+
+  "exports_l0": {
+    "description": "Exports WASM (§5.2). Tous synchrones, non-reentrants (MUST 2). JSON sur chaines (ADR-006).",
+    "functions": [
+      { "name": "abi_version", "sig": "() -> number", "returns": "1" },
+      { "name": "version", "sig": "() -> string", "returns": "semver du noyau" },
+      { "name": "boot", "sig": "(cfg: string, snapshot: Uint8Array|null) -> string", "returns": "BootReport" },
+      { "name": "tick", "sig": "(now_ms: number) -> void", "returns": "avance d'un quantum (budget 8 ms)" },
+      { "name": "syscall", "sig": "(nr: number, args: string) -> string", "returns": "SysReply" },
+      { "name": "poll_outbox", "sig": "() -> string", "returns": "HostEffect[]" },
+      { "name": "complete_hostcall", "sig": "(call_id: string, result: string) -> void", "returns": null },
+      { "name": "progress_hostcall", "sig": "(call_id: string, progress: string) -> void", "returns": null },
+      { "name": "snapshot", "sig": "() -> Uint8Array", "returns": "snapshot WOS1 (<= 12 Mio)" }
+    ],
+    "sys_reply": "{ ok: true, data } | { ok: false, err: { code, name, message } }",
+    "boot_report": "{ ok, error?: {code,message}, abi, version, restored, generation, files, bytes, warnings: BootWarning[] }",
+    "boot_warnings_closed_set": ["snapshot_missing", "snapshot_checksum_mismatch", "snapshot_abi_mismatch", "limits_clamped", "read_only_other_tab", "already_booted"]
+  },
+
+  "hostcalls": {
+    "description": "Rendus par l'hote via l'outbox (§5.3). Le noyau n'ecrit jamais le stockage directement.",
+    "ops": ["storage.write", "storage.read", "storage.delete", "storage.list", "http.fetch", "log.emit"]
+  },
+
+  "capabilities": {
+    "description": "Capacites (serde SCREAMING_SNAKE -> JSON point). Hote : toutes.",
+    "values": ["fs.read", "fs.write", "fs.admin", "term.exec", "ui.control", "net.llm", "agent.control"]
+  },
+
+  "errno": {
+    "description": "Table §5.0.3. Codes stables, jamais reutilises. 0 = OK, 22 codes d'erreur 1..=22.",
+    "values": [
+      { "code": 0, "name": "OK" },
+      { "code": 1, "name": "EPERM" },
+      { "code": 2, "name": "ENOENT" },
+      { "code": 3, "name": "EIO" },
+      { "code": 4, "name": "EBADF" },
+      { "code": 5, "name": "ENOMEM" },
+      { "code": 6, "name": "EINVAL" },
+      { "code": 7, "name": "ENOSPC" },
+      { "code": 8, "name": "ENOSYS" },
+      { "code": 9, "name": "EBUSY" },
+      { "code": 10, "name": "ETIMEDOUT" },
+      { "code": 11, "name": "EPIPE" },
+      { "code": 12, "name": "EACCES" },
+      { "code": 13, "name": "EEXIST" },
+      { "code": 14, "name": "ENOTDIR" },
+      { "code": 15, "name": "EISDIR" },
+      { "code": 16, "name": "ENAMETOOLONG" },
+      { "code": 17, "name": "EPROTO" },
+      { "code": 18, "name": "ECANCELED" },
+      { "code": 19, "name": "EQUOTA" },
+      { "code": 20, "name": "ENOTSUP" },
+      { "code": 21, "name": "E2BIG" },
+      { "code": 22, "name": "EAGAIN" }
+    ]
+  },
+
+  "syscalls": {
+    "description": "39 syscalls (§5.6). Origine : H=hote, T=tache, H+T=les deux. Tout nr non liste -> ENOSYS.",
+    "count": 39,
+    "values": [
+      { "num": 0, "hex": "0x00", "name": "spawn", "group": "task", "origin": "H+T" },
+      { "num": 1, "hex": "0x01", "name": "exit", "group": "task", "origin": "T" },
+      { "num": 2, "hex": "0x02", "name": "yield", "group": "task", "origin": "T" },
+      { "num": 3, "hex": "0x03", "name": "kill", "group": "task", "origin": "H+T" },
+      { "num": 4, "hex": "0x04", "name": "task_list", "group": "task", "origin": "H+T" },
+      { "num": 5, "hex": "0x05", "name": "task_info", "group": "task", "origin": "H+T" },
+      { "num": 6, "hex": "0x06", "name": "sleep", "group": "task", "origin": "T" },
+      { "num": 7, "hex": "0x07", "name": "join", "group": "task", "origin": "T" },
+      { "num": 15, "hex": "0x0F", "name": "sys_abi", "group": "abi", "origin": "H+T" },
+      { "num": 16, "hex": "0x10", "name": "channel_create", "group": "ipc", "origin": "H+T" },
+      { "num": 17, "hex": "0x11", "name": "channel_send", "group": "ipc", "origin": "H+T" },
+      { "num": 18, "hex": "0x12", "name": "channel_recv", "group": "ipc", "origin": "H+T" },
+      { "num": 19, "hex": "0x13", "name": "channel_close", "group": "ipc", "origin": "H+T" },
+      { "num": 20, "hex": "0x14", "name": "bus_publish", "group": "ipc", "origin": "H+T" },
+      { "num": 21, "hex": "0x15", "name": "bus_subscribe", "group": "ipc", "origin": "H+T" },
+      { "num": 22, "hex": "0x16", "name": "bus_unsubscribe", "group": "ipc", "origin": "H+T" },
+      { "num": 32, "hex": "0x20", "name": "fs_open", "group": "vfs", "origin": "H+T" },
+      { "num": 33, "hex": "0x21", "name": "fs_read", "group": "vfs", "origin": "H+T" },
+      { "num": 34, "hex": "0x22", "name": "fs_write", "group": "vfs", "origin": "H+T" },
+      { "num": 35, "hex": "0x23", "name": "fs_close", "group": "vfs", "origin": "H+T" },
+      { "num": 36, "hex": "0x24", "name": "fs_stat", "group": "vfs", "origin": "H+T" },
+      { "num": 37, "hex": "0x25", "name": "fs_list", "group": "vfs", "origin": "H+T" },
+      { "num": 38, "hex": "0x26", "name": "fs_mkdir", "group": "vfs", "origin": "H+T" },
+      { "num": 39, "hex": "0x27", "name": "fs_rm", "group": "vfs", "origin": "H+T" },
+      { "num": 40, "hex": "0x28", "name": "fs_rename", "group": "vfs", "origin": "H+T" },
+      { "num": 41, "hex": "0x29", "name": "fs_watch", "group": "vfs", "origin": "H+T" },
+      { "num": 42, "hex": "0x2A", "name": "fs_unwatch", "group": "vfs", "origin": "H+T" },
+      { "num": 43, "hex": "0x2B", "name": "fs_sync", "group": "vfs", "origin": "H+T" },
+      { "num": 64, "hex": "0x40", "name": "sys_uptime", "group": "system", "origin": "H+T" },
+      { "num": 65, "hex": "0x41", "name": "sys_stats", "group": "system", "origin": "H+T" },
+      { "num": 66, "hex": "0x42", "name": "sys_log", "group": "system", "origin": "H+T" },
+      { "num": 67, "hex": "0x43", "name": "sys_random", "group": "system", "origin": "H+T" },
+      { "num": 80, "hex": "0x50", "name": "agent_configure", "group": "agent", "origin": "H" },
+      { "num": 81, "hex": "0x51", "name": "agent_send", "group": "agent", "origin": "H" },
+      { "num": 82, "hex": "0x52", "name": "agent_cancel", "group": "agent", "origin": "H" },
+      { "num": 83, "hex": "0x53", "name": "agent_confirm", "group": "agent", "origin": "H" },
+      { "num": 84, "hex": "0x54", "name": "agent_state", "group": "agent", "origin": "H" },
+      { "num": 85, "hex": "0x55", "name": "agent_audit", "group": "agent", "origin": "H+T" },
+      { "num": 96, "hex": "0x60", "name": "term_exec", "group": "term", "origin": "H+T" }
+    ]
+  },
+
+  "topics": {
+    "description": "21 topics (§5.5). Filtres : exact, * (un segment), > (suffixe). Publication soumise a la capacite du prefixe.",
+    "count": 21,
+    "values": [
+      { "topic": "sys.ready", "emitter": "kernel" },
+      { "topic": "sys.watchdog", "emitter": "kernel" },
+      { "topic": "sys.panic", "emitter": "host" },
+      { "topic": "sys.overflow", "emitter": "kernel" },
+      { "topic": "task.spawned", "emitter": "kernel" },
+      { "topic": "task.exited", "emitter": "kernel" },
+      { "topic": "fs.changed", "emitter": "kernel" },
+      { "topic": "fs.synced", "emitter": "kernel" },
+      { "topic": "fs.error", "emitter": "kernel" },
+      { "topic": "term.result", "emitter": "kernel" },
+      { "topic": "agent.session.started", "emitter": "agent-runtime" },
+      { "topic": "agent.step", "emitter": "agent-runtime" },
+      { "topic": "agent.token", "emitter": "agent-runtime" },
+      { "topic": "agent.tool.call", "emitter": "agent-runtime" },
+      { "topic": "agent.tool.result", "emitter": "agent-runtime" },
+      { "topic": "agent.confirm.requested", "emitter": "agent-runtime" },
+      { "topic": "agent.audit", "emitter": "agent-runtime" },
+      { "topic": "agent.done", "emitter": "agent-runtime" },
+      { "topic": "agent.error", "emitter": "agent-runtime" },
+      { "topic": "ui.notify", "emitter": "agent-runtime|shell" },
+      { "topic": "ui.open_app", "emitter": "agent-runtime" }
+    ]
+  },
+
+  "budgets": {
+    "wasm_raw_max_bytes": 1572864,
+    "wasm_raw_fail_bytes": 2097152,
+    "wasm_gzip_max_bytes": 614400,
+    "snapshot_max_bytes": 12582912,
+    "tick_p95_ms": 4,
+    "vfs_max_bytes": 8388608,
+    "file_max_bytes": 524288
+  }
+}

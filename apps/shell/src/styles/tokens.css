@@ -1,0 +1,155 @@
+/* ============================================================
+   Aurora Shell — Design Tokens (CSS custom properties)
+   Généré depuis tokens.json (W3C DTCG). Source unique de vérité.
+   Thème sombre par défaut ; thème clair via [data-theme="light"].
+   ============================================================ */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* --- Couleurs : surfaces --- */
+  --color-bg-base: #0B0E14;
+  --color-bg-elevated: #11151D;
+  --color-surface-1: #151A24;
+  --color-surface-2: #1C2230;
+  --color-surface-3: #242C3D;
+  --color-border-subtle: #262E3E;
+  --color-border-strong: #3A4356;
+
+  /* --- Couleurs : texte --- */
+  --color-text-primary: #E8ECF4;
+  --color-text-secondary: #9AA4B8;
+  --color-text-tertiary: #6B7689;
+
+  /* --- Couleurs : accent & sémantiques --- */
+  --color-accent: #6C9EFF;
+  --color-accent-hover: #8AB2FF;
+  --color-accent-press: #5584E8;
+  --color-on-accent: #0B0E14;
+  --color-success: #3FB950;
+  --color-warning: #D29922;
+  --color-danger: #F85149;
+  --color-danger-bg: #DA3633;
+  --color-focus-ring: #6C9EFF;
+
+  /* --- Wallpaper --- */
+  --wall-gradient-start: #0E1420;
+  --wall-gradient-mid: #16233C;
+  --wall-gradient-end: #0B0E14;
+  --wall-aurora-1: #3E6BFF;
+  --wall-aurora-2: #7C5CFF;
+  --wall-aurora-3: #2AD8C8;
+
+  /* --- Typographie --- */
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-md: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 20px;
+  --font-size-2xl: 24px;
+  --font-size-3xl: 32px;
+  --font-size-display: 72px;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --line-height-tight: 1.2;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.7;
+
+  /* --- Espacement (échelle 4px) --- */
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* --- Rayons --- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+
+  /* --- Ombres / élévation --- */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-3: 0 2px 8px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.45);
+  --shadow-focus: 0 0 0 3px rgba(108, 158, 255, 0.35);
+
+  /* --- Motion --- */
+  --duration-micro: 100ms;
+  --duration-fast: 150ms;
+  --duration-normal: 200ms;
+  --duration-slow: 300ms;
+  --duration-ambient: 600ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.5, 0, 0.75, 0.4);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* --- Z-index --- */
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-window-focused: 500;
+  --z-drawer: 800;
+  --z-modal: 900;
+  --z-dock: 1000;
+  --z-overlay-menu: 1100;
+  --z-tooltip: 1200;
+  --z-cursor: 9999;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-bg-base: #F4F6FA;
+  --color-bg-elevated: #FFFFFF;
+  --color-surface-1: #FFFFFF;
+  --color-surface-2: #EBEEF4;
+  --color-surface-3: #FFFFFF;
+  --color-border-subtle: #DDE2EA;
+  --color-border-strong: #B8C0CE;
+
+  --color-text-primary: #1B2333;
+  --color-text-secondary: #4A5568;
+  --color-text-tertiary: #77808F;
+
+  --color-accent: #2563EB;
+  --color-accent-hover: #1D4FD7;
+  --color-accent-press: #1E40AF;
+  --color-on-accent: #FFFFFF;
+  --color-success: #1A7F37;
+  --color-warning: #9A6700;
+  --color-danger: #CF222E;
+  --color-danger-bg: #CF222E;
+  --color-focus-ring: #2563EB;
+
+  --wall-gradient-start: #DCE4F2;
+  --wall-gradient-mid: #E8EDF7;
+  --wall-gradient-end: #F4F6FA;
+  --wall-aurora-1: #6C9EFF;
+  --wall-aurora-2: #A78BFA;
+  --wall-aurora-3: #5EEAD4;
+
+  --shadow-1: 0 1px 2px rgba(27, 35, 51, 0.08);
+  --shadow-2: 0 4px 12px rgba(27, 35, 51, 0.12);
+  --shadow-3: 0 2px 8px rgba(27, 35, 51, 0.10), 0 16px 40px rgba(27, 35, 51, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.3);
+}
+
+/* Point 4 : responsive desktop/tablette */
+:root {
+  --bp-tablet: 1100px;
+  --bp-desktop: 1280px;
+  --bp-wide: 1600px;
+}

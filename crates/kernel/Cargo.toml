@@ -1,0 +1,18 @@
+[package]
+name = "kernel"
+version = "0.1.0"
+edition = "2021"
+description = "webos — micro-noyau : scheduler coopératif, IPC, bus, VFS, CLI, persistance. Lib portable (tests natifs via MockHost)."
+license = "MIT"
+
+[dependencies]
+sys-api = { path = "../sys-api" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+
+[features]
+default = ["mock-host"]
+# MockHost (hôte factice OPFS/mémoire) pour `cargo test` natif. Désactivé pour
+# le build WASM de release (webos-wasm désactive les features par défaut).
+mock-host = []

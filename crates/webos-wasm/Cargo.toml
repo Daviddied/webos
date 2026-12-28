@@ -1,0 +1,26 @@
+[package]
+name = "webos-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "webos — adaptateur ABI L0 : SEUL crate compilé en WASM (cdylib). Expose l'ABI v1 JSON (§5.2)."
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sys-api = { path = "../sys-api" }
+kernel = { path = "../kernel", default-features = false }
+agent-runtime = { path = "../agent-runtime", default-features = false }
+serde_json = "1"
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+
+[dev-dependencies]
+wasm-bindgen-test = "0.3"
+
+# NOTE wasm-opt : le binaire bundle par wasm-pack 0.15.2 (v130) n'active pas par
+# defaut les features que rustc 1.96 emit (bulk-memory, nontrapping-fptoint), et
+# la cle `wasm-opt = false` est ignoree par cette version (warning "unknown key").
+# La taille est tenue par opt-level="z" + lto + strip (profil workspace) ; le
+# post-traitement wasm-opt est injecte via un wrapper cree par scripts/ci.sh.

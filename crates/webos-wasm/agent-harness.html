@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>webos — harnais agent-runtime (WASM réel)</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+           background: #0d1117; color: #c9d1d9; margin: 0; padding: 24px; }
+    h1 { font-size: 18px; color: #58a6ff; }
+    #status { padding: 8px 12px; border-radius: 6px; background: #161b22; display: inline-block; }
+    pre { background: #161b22; padding: 12px; border-radius: 6px; overflow: auto; }
+    .pass { color: #3fb950; font-weight: 600; } .fail { color: #f85149; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>webos — harnais agent-runtime dans le WASM réel (t_0418cf73)</h1>
+  <div id="status">chargement du module…</div>
+  <pre id="results"></pre>
+  <script type="module">
+    import init, { abi_version, boot, tick, syscall, poll_outbox }
+      from './pkg/webos_wasm.js';
+
+    const results = document.getElementById('results');
+    const statusEl = document.getElementById('status');
+    const lines = [];
+    const failures = [];
+    function out(msg) { lines.push(msg); results.textContent = lines.join('\n'); }
+    function check(name, cond, detail) {
+      out(`${cond ? '[PASS]' : '[FAIL]'} ${name}${detail ? ' — ' + detail : ''}`);
+      if (!cond) failures.push(name);
+    }
+    window.__AGENT_TEST_RESULT__ = { status: 'running', failures: [] };
+
+    function b64FromBytes(bytes) {
+      let s = '';
+      for (const b of bytes) s += String.fromCharCode(b);
+      return btoa(s);
+    }
+    function b64Decode(str) {
+      const bin = atob(str || '');
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    function decodeUtf8(b64) {
+      return new TextDecoder().decode(b64Decode(b64));
+    }
+    function call(nr, args) {
+      return JSON.parse(syscall(nr, JSON.stringify(args)));
+    }
+    const SC = {
+      FS_OPEN: 0x20, FS_READ: 0x21, FS_CLOSE: 0x23, FS_STAT: 0x24,
+      BUS_SUBSCRIBE: 0x15,
+      AGENT_CONFIGURE: 0x50, AGENT_SEND: 0x51, AGENT_CANCEL: 0x52,
+      AGENT_CONFIRM: 0x53, AGENT_STATE: 0x54, AGENT_AUDIT: 0x55,
+    };
+    function readFile(path) {
+      const o = call(SC.FS_OPEN, { path, read: true });
+      if (!o.ok) return null;
+      const fd = o.data.fd;
+      let text = '';
+      let offset = 0;
+      for (;;) {
+        const r = call(SC.FS_READ, { fd, offset, max: 65536 });
+        if (!r.ok) break;
+        const chunk = b64Decode(r.data.data_b64);
+        text += new TextDecoder().decode(chunk);
+        offset += chunk.length;
+        if (r.data.eof || chunk.length === 0) break;
+      }
+      call(SC.FS_CLOSE, { fd });
+      return text;
+    }
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    try {
+      await init();
+      check('abi_version == 1', abi_version() === 1);
+      const seed = new Uint8Array(16);
+      crypto.getRandomValues(seed);
+      const bootMs = 1_790_000_000_000;
+      const report = JSON.parse(boot(JSON.stringify({
+        abi: 1, boot_ms: bootMs, seed_b64: b64FromBytes(seed), tz_offset_min: -new Date().getTimezoneOffset(),
+      }), null));
+      check('boot ok', report.ok === true);
+
+      let now = bootMs;
+      const events = [];
+      async function drainTicks(n) {
+        for (let i = 0; i < n; i++) {
+          now += 16;
+          tick(now);
+          const out = JSON.parse(poll_outbox() || '[]');
+          for (const e of out) {
+            if (e.type === 'event') events.push(e);
+            // aucun hostcall attendu en mode mock (http.fetch réservé à openai_compat)
+            if (e.type === 'hostcall') out.push(e); // no-op
+          }
+        }
+      }
+      async function runUntil(pred, maxTicks = 80) {
+        for (let i = 0; i < maxTicks; i++) {
+          if (pred()) return true;
+          await drainTicks(1);
+        }
+        return pred();
+      }
+
+      const sub = call(SC.BUS_SUBSCRIBE, { pattern: 'agent.>', sink: 'host' });
+      check('bus_subscribe agent.>', sub.ok === true);
+      call(SC.BUS_SUBSCRIBE, { pattern: 'ui.>', sink: 'host' });
+
+      // --- configuration provider mock ---
+      const cfg = call(SC.AGENT_CONFIGURE, { session: 'main', provider: 'mock' });
+      check('agent_configure mock', cfg.ok === true && typeof cfg.data.pid === 'number', JSON.stringify(cfg.data));
+      await drainTicks(2);
+      check('agent.session.started émis', events.some((e) => e.topic === 'agent.session.started'));
+
+      // --- 1er passage : REFUS ---
+      const s1 = call(SC.AGENT_SEND, { session: 'main', text: 'crée un fichier notes.md avec un plan de projet' });
+      check('agent_send accepté', s1.ok === true && s1.data.accepted === true);
+      const got1 = await runUntil(() => events.some((e) => e.topic === 'agent.confirm.requested'));
+      check('agent.confirm.requested (1er passage)', got1);
+      const conf1 = events.filter((e) => e.topic === 'agent.confirm.requested')[0];
+      check('confirmation = fs.write mutating /home/user/notes.md',
+        conf1 && conf1.payload.tool === 'fs.write' && conf1.payload.effect === 'mutating' &&
+        conf1.payload.args.path === '/home/user/notes.md');
+      check('fichier absent avant confirmation', readFile('/home/user/notes.md') === null);
+      const st1 = call(SC.AGENT_STATE, { session: 'main' });
+      check('agent_state = awaiting_confirm', st1.ok && st1.data.state === 'awaiting_confirm');
+      const r1 = call(SC.AGENT_CONFIRM, { call_id: conf1.payload.call_id, approved: false });
+      check('agent_confirm(false) ok', r1.ok === true);
+      const done1 = await runUntil(() => events.some((e) => e.topic === 'agent.done'));
+      const d1 = events.filter((e) => e.topic === 'agent.done')[0];
+      check('refus → agent.done final', done1 && d1.payload.reason === 'final');
+      check('fichier toujours absent après refus', readFile('/home/user/notes.md') === null);
+
+      // --- 2e passage : AUTORISÉ ---
+      const before = events.length;
+      const s2 = call(SC.AGENT_SEND, { session: 'main', text: 'crée un fichier notes.md avec un plan de projet' });
+      check('2e agent_send accepté', s2.ok === true);
+      const got2 = await runUntil(
+        () => events.slice(before).some((e) => e.topic === 'agent.confirm.requested'));
+      check('agent.confirm.requested (2e passage)', got2);
+      const conf2 = events.slice(before).find((e) => e.topic === 'agent.confirm.requested');
+      const r2 = call(SC.AGENT_CONFIRM, { call_id: conf2.payload.call_id, approved: true });
+      check('agent_confirm(true) ok', r2.ok === true);
+      const done2 = await runUntil(
+        () => events.slice(before).some((e) => e.topic === 'agent.done'));
+      const d2 = events.slice(before).find((e) => e.topic === 'agent.done');
+      check('passage autorisé → agent.done final (2 tours)', done2 && d2.payload.reason === 'final' && d2.payload.turns === 2,
+        JSON.stringify(d2 && d2.payload));
+
+      // --- VFS réel : fichier créé ---
+      const content = readFile('/home/user/notes.md');
+      check('notes.md existe dans le VFS', content !== null, content ? `${content.length} octets` : 'absent');
+      check('contenu contient le plan de projet', !!content && content.includes('plan de projet') && content.startsWith('# notes.md'),
+        content ? content.replace(/\n/g, '\\n') : '');
+
+      // --- audit ---
+      const audit = call(SC.AGENT_AUDIT, { since_seq: 0 });
+      const entries = audit.ok ? audit.data.entries : [];
+      check('2 entrées d\'audit (denied puis confirmed)', entries.length === 2, JSON.stringify(entries.map((e) => e.decision)));
+      check('entrée 1 : denied / TOOL_DENIED', entries[0] && entries[0].decision === 'denied' && entries[0].error === 'TOOL_DENIED' && entries[0].ok === false);
+      check('entrée 2 : confirmed / ok / summary path', entries[1] && entries[1].decision === 'confirmed' && entries[1].ok === true &&
+        entries[1].summary.path === '/home/user/notes.md' && typeof entries[1].summary.bytes === 'number');
+      check('args_digest sha256 sans valeur', entries.every((e) => /^sha256:[0-9a-f]{64}$/.test(e.args_digest)) &&
+        !JSON.stringify(entries).includes('plan de projet'));
+      const auditFile = readFile('/var/log/agent/audit.jsonl');
+      check('audit.jsonl dans le VFS (2 lignes)', !!auditFile && auditFile.trim().split('\n').length === 2);
+      check('agent.audit émis sur le bus', events.filter((e) => e.topic === 'agent.audit').length === 2);
+      check('agent.tool.result ok=true après confirmation',
+        events.slice(before).some((e) => e.topic === 'agent.tool.result' && e.payload.ok === true));
+      check('streaming agent.token présent', events.some((e) => e.topic === 'agent.token'));
+
+      // --- état final ---
+      const st = call(SC.AGENT_STATE, { session: 'main' });
+      check('état final idle', st.ok && st.data.state === 'idle');
+
+      const ok = failures.length === 0;
+      statusEl.textContent = ok ? 'RÉSULTAT FINAL : PASS' : `RÉSULTAT FINAL : FAIL (${failures.length})`;
+      statusEl.className = ok ? 'pass' : 'fail';
+      out(ok ? '\nRÉSULTAT FINAL : PASS' : `\nRÉSULTAT FINAL : FAIL — ${failures.join(', ')}`);
+      window.__AGENT_TEST_RESULT__ = { status: ok ? 'PASS' : 'FAIL', failures };
+    } catch (e) {
+      statusEl.textContent = 'RÉSULTAT FINAL : FAIL (exception)';
+      out(`EXCEPTION: ${e && e.stack ? e.stack : e}`);
+      window.__AGENT_TEST_RESULT__ = { status: 'FAIL', failures: ['exception'], error: String(e) };
+    }
+  </script>
+</body>
+</html>

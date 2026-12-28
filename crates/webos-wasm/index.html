@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>webos — harnais de test ABI L0</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+           background: #0d1117; color: #c9d1d9; margin: 0; padding: 24px; }
+    h1 { font-size: 18px; color: #58a6ff; }
+    #status { padding: 8px 12px; border-radius: 6px; background: #161b22; display: inline-block; }
+    .ok { color: #3fb950; } .ko { color: #f85149; }
+    pre { background: #161b22; padding: 12px; border-radius: 6px; overflow: auto; }
+    .pass { color: #3fb950; font-weight: 600; } .fail { color: #f85149; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>webos — harnais de test ABI L0 (§5.2)</h1>
+  <div id="status">chargement du module…</div>
+  <pre id="results"></pre>
+
+  <script type="module">
+    import init, { abi_version, version, boot, tick, syscall, poll_outbox, snapshot }
+      from './pkg/webos_wasm.js';
+
+    const results = document.getElementById('results');
+    const statusEl = document.getElementById('status');
+    const lines = [];
+    const failures = [];
+    function out(msg) { lines.push(msg); results.textContent = lines.join('\n'); }
+    function check(name, cond, detail) {
+      out(`${cond ? '[PASS]' : '[FAIL]'} ${name}${detail ? ' — ' + detail : ''}`);
+      if (!cond) failures.push(name);
+    }
+
+    // Résultat exposé pour extraction programmatique (headless).
+    window.__TEST_RESULT__ = { status: 'running', failures: [] };
+
+    function b64FromBytes(bytes) {
+      let s = '';
+      for (const b of bytes) s += String.fromCharCode(b);
+      return btoa(s);
+    }
+
+    try {
+      await init();
+      out(`abi_version = ${abi_version()}`);
+      out(`version     = ${version()}`);
+      check('abi_version == 1', abi_version() === 1);
+
+      // BootConfig : seed 16 octets tirés au hasard (cryptographiquement fort).
+      const seed = new Uint8Array(16);
+      crypto.getRandomValues(seed);
+      const cfg = {
+        abi: 1,
+        boot_ms: Date.now(),
+        seed_b64: b64FromBytes(seed),
+        tz_offset_min: -new Date().getTimezoneOffset(),
+      };
+      const report = JSON.parse(boot(JSON.stringify(cfg), null));
+      out(`boot: ok=${report.ok} abi=${report.abi} version=${report.version} ` +
+          `restored=${report.restored} files=${report.files} bytes=${report.bytes}`);
+      check('boot ok', report.ok === true);
+      check('boot abi == 1', report.abi === 1);
+
+      // 3 tâches demo.counter (n=3) — round-robin coopératif.
+      const pids = [];
+      for (let i = 0; i < 3; i++) {
+        const r = JSON.parse(syscall(0x00, JSON.stringify({
+          kind: 'demo.counter', name: `t${i}`, args: { n: 3 },
+        })));
+        if (r.ok) pids.push(r.data.pid);
+        else out(`spawn t${i} KO: ${JSON.stringify(r.err)}`);
+      }
+      check('3 tâches spawnées', pids.length === 3, `pids=${pids.join(',')}`);
+
+      // Boucle de ticks (requestAnimationFrame) jusqu'à la fin des 3 tâches.
+      const exited = new Map();
+      let now = Date.now();
+      let ticks = 0;
+      const MAX_TICKS = 240;
+
+      await new Promise((resolve) => {
+        function loop() {
+          now += 16;
+          tick(now);
+          ticks++;
+          // Tire l'outbox, consigne les task.exited.
+          const effects = JSON.parse(poll_outbox());
+          for (const e of effects) {
+            if (e.type === 'event' && e.topic === 'task.exited') {
+              exited.set(e.payload.pid, e.payload.code);
+            }
+          }
+          if (pids.every((p) => exited.has(p)) || ticks >= MAX_TICKS) {
+            resolve();
+          } else {
+            setTimeout(loop, 0);
+          }
+        }
+        setTimeout(loop, 0);
+      });
+
+      out(`ticks effectués : ${ticks}`);
+      for (const pid of pids) {
+        check(`tâche ${pid} terminée avec code 0`, exited.get(pid) === 0,
+              `code=${exited.get(pid)}`);
+      }
+
+      // Aller-retour VFS : mkdir (FS_MKDIR 0x26) + touch (CLI), puis
+      // open/write/close/read via syscalls hôte (0x20/0x22/0x23/0x21).
+      const mk = JSON.parse(syscall(0x26, JSON.stringify({ path: '/demo' }))); // FS_MKDIR
+      // Spec §5.6 : fs_mkdir rend { created: number } (nb de dossiers créés).
+      check('FS mkdir /demo', mk.ok === true && mk.data.created >= 1,
+            mk.ok ? `created=${mk.data.created}` : JSON.stringify(mk.err));
+      const tch = JSON.parse(syscall(0x60, JSON.stringify({ line: 'touch /demo/a.txt' })));
+      check('CLI touch /demo/a.txt', tch.ok === true && tch.data.exit_code === 0,
+            tch.ok ? '' : JSON.stringify(tch.err));
+      const content = 'webos-persist-ok'; // ASCII : length == octets
+      const ow = JSON.parse(syscall(0x20, JSON.stringify({ path: '/demo/a.txt', write: true })));
+      check('FS open write', ow.ok === true, ow.ok ? '' : JSON.stringify(ow.err));
+      const wr = JSON.parse(syscall(0x22, JSON.stringify({
+        fd: ow.data.fd, data_b64: b64FromBytes(new TextEncoder().encode(content)),
+      })));
+      check('FS write', wr.ok === true && wr.data.written === content.length,
+            JSON.stringify(wr.err || wr.data));
+      syscall(0x23, JSON.stringify({ fd: ow.data.fd })); // FS_CLOSE
+      const or_ = JSON.parse(syscall(0x20, JSON.stringify({ path: '/demo/a.txt', write: false })));
+      check('FS open read', or_.ok === true, or_.ok ? '' : JSON.stringify(or_.err));
+      const rd = JSON.parse(syscall(0x21, JSON.stringify({ fd: or_.data.fd, offset: 0, max: 256 })));
+      check('FS read', rd.ok === true, rd.ok ? '' : JSON.stringify(rd.err));
+      const back = new TextDecoder().decode(
+        Uint8Array.from(atob(rd.data.data_b64), (c) => c.charCodeAt(0)));
+      check('FS read == write', back === content, `"${back}"`);
+
+      // Snapshot : magic WOS1.
+      const snap = snapshot();
+      const magic = String.fromCharCode(...snap.slice(0, 4));
+      check('snapshot magic WOS1', magic === 'WOS1', `magic="${magic}" len=${snap.length}`);
+
+      const ok = failures.length === 0;
+      statusEl.innerHTML = ok
+        ? '<span class="ok">✔ TOUS LES TESTS PASSENT</span>'
+        : `<span class="ko">✘ ${failures.length} échec(s) : ${failures.join(', ')}</span>`;
+      window.__TEST_RESULT__ = { status: ok ? 'pass' : 'fail', failures, ticks };
+      out(`\nRÉSULTAT FINAL : ${ok ? 'PASS' : 'FAIL'} (${ticks} ticks)`);
+    } catch (e) {
+      const msg = `ERREUR FATALE : ${e && e.stack ? e.stack : e}`;
+      out(msg);
+      statusEl.innerHTML = `<span class="ko">✘ ${msg}</span>`;
+      window.__TEST_RESULT__ = { status: 'error', error: String(e), failures: ['exception'] };
+    }
+  </script>
+</body>
+</html>

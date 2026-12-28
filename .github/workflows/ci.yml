@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Rust natif : fmt, clippy, tests (kernel, sys-api, agent-runtime)
+  # ---------------------------------------------------------------------------
+  rust:
+    name: rust (fmt, clippy, tests natifs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests natifs
+        run: cargo test --workspace
+
+  # ---------------------------------------------------------------------------
+  # 2. wasm-bindgen-test dans Chrome headless (ABI L0, §5.2 / §9.1)
+  # ---------------------------------------------------------------------------
+  wasm-test:
+    name: wasm-bindgen-test (Chrome headless)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm-test
+      - name: Installer wasm-pack 0.15.2
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/rustwasm/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-x86_64-unknown-linux-musl.tar.gz" \
+            | tar xz -C "$HOME/.local/bin" --strip-components=1 "wasm-pack-v0.15.2-x86_64-unknown-linux-musl/wasm-pack"
+          chmod +x "$HOME/.local/bin/wasm-pack"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+      - uses: nanasess/setup-chromedriver@v2
+        id: chromedriver
+      - name: wasm-pack test --headless --chrome
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          CHROMEDRIVER_PATH: ${{ steps.chromedriver.outputs.chromedriver-path }}
+        run: |
+          export PATH="$(dirname "$CHROMEDRIVER_PATH"):$PATH"
+          wasm-pack test --headless --chrome crates/webos-wasm
+
+  # ---------------------------------------------------------------------------
+  # 3. Build release (wasm + shell), budgets §6.4, tests drawer, E2E, artefact
+  # ---------------------------------------------------------------------------
+  build:
+    name: build (wasm, Vite, budgets, E2E)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/shell/package-lock.json
+      - name: Installer wasm-pack 0.15.2
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/rustwasm/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-x86_64-unknown-linux-musl.tar.gz" \
+            | tar xz -C "$HOME/.local/bin" --strip-components=1 "wasm-pack-v0.15.2-x86_64-unknown-linux-musl/wasm-pack"
+          chmod +x "$HOME/.local/bin/wasm-pack"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Dépendances shell
+        run: npm --prefix apps/shell ci --no-audit --no-fund
+      - name: Build WASM release + shell + budgets §6.4
+        run: bash scripts/build.sh
+      - name: Tests UI assistant-drawer (tsc + Node, sans dépendance)
+        run: |
+          cd apps/assistant-drawer
+          ../shell/node_modules/.bin/tsc -p tsconfig.json
+          node --test test/*.test.mjs
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+      - name: E2E headless (boot, terminal, agent, F-16, CSP)
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: node apps/shell/scripts/e2e.mjs
+      - name: Publier les captures E2E
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: docs/screenshots/e2e-*.png
+          if-no-files-found: ignore
+      - name: Upload de l'artefact de build
+        uses: actions/upload-artifact@v4
+        with:
+          name: webos-dist
+          path: apps/shell/dist
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # 4. Déploiement GitHub Pages (main uniquement, après build vert)
+  # ---------------------------------------------------------------------------
+  deploy:
+    name: deploy GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [rust, wasm-test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: webos-dist
+          path: dist
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

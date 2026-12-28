@@ -1,0 +1,28 @@
+{
+  "name": "@webos/shell",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Shell utilisateur webos — TypeScript + Vite (ADR-010). Fenêtres, chrome desktop, apps de base sur le noyau WASM ABI v1.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "acceptance": "node scripts/acceptance.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "budget": "node ../../scripts/budget.mjs",
+    "serve:dist": "node scripts/serve.mjs",
+    "lighthouse": "node scripts/lighthouse.mjs",
+    "record:demo": "node scripts/record-demo.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "puppeteer-core": "^23.11.1",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.8"
+  }
+}

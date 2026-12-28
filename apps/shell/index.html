@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="Aurora webOS — système d'exploitation utilisateur dans le navigateur, propulsé par un microkernel WASM et un agent IA." />
+    <title>Aurora webOS</title>
+    <!-- Préchargement (§6.4 : boot → sys.ready ≤ 300 ms cible) : le glue JS et
+         le binaire WASM du noyau commencent à télécharger pendant l'analyse du
+         HTML, avant que main.ts ne les demande dynamiquement. -->
+    <link rel="modulepreload" href="./kernel/webos_wasm.js" />
+    <link rel="preload" href="./kernel/webos_wasm_bg.wasm" as="fetch" type="application/wasm" crossorigin="anonymous" />
+  </head>
+  <body>
+    <!-- Écran de boot (§5.10.2) : affiché tant que le noyau n'a pas émis sys.ready. -->
+    <div id="boot-screen" class="boot-screen" role="status" aria-live="polite">
+      <div class="boot-screen__logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="url(#bootgrad)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <defs>
+            <linearGradient id="bootgrad" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#3E6BFF" />
+              <stop offset="0.5" stop-color="#7C5CFF" />
+              <stop offset="1" stop-color="#2AD8C8" />
+            </linearGradient>
+          </defs>
+          <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+          <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+        </svg>
+      </div>
+      <div class="boot-screen__name">Aurora webOS</div>
+      <div class="boot-screen__spinner" aria-hidden="true"></div>
+      <div class="boot-screen__status" id="boot-status">Chargement du noyau…</div>
+      <div class="boot-screen__error" id="boot-error" hidden></div>
+    </div>
+
+    <!-- Bureau : monté par le shell après boot du noyau. -->
+    <div id="desktop" class="desktop" hidden>
+      <div class="wallpaper" aria-hidden="true"></div>
+      <div id="desktop-icons" class="desktop-icons" aria-label="Icônes du bureau"></div>
+      <div id="window-layer" class="window-layer"></div>
+      <div id="snap-preview" class="snap-preview" hidden aria-hidden="true"></div>
+      <div id="menubar-slot"></div>
+      <div id="dock-slot"></div>
+      <div id="overlay-slot"></div>
+      <div id="toast-slot" class="toast-slot" aria-live="polite"></div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
